@@ -109,7 +109,7 @@ func ForwardResponseStream(ctx context.Context, mux *ServeMux, marshaler Marshal
 		if err != nil {
 			if errors.Is(err, http.ErrNotSupported) {
 				grpclog.Errorf("Flush not supported in %T", w)
-				handleForwardResponseStreamError(ctx, wroteHeader, marshaler, w, req, mux, status.Error(codes.Internal, "unexpected type of web server"), delimiter)
+				http.Error(w, "unexpected type of web server", http.StatusInternalServerError)
 				return
 			}
 			grpclog.Errorf("Failed to flush response to client: %v", err)
