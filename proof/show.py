@@ -8,7 +8,7 @@ for p, item in d['paths'].items():
             if q['in'] == 'body':
                 r = q['schema'].get('$ref', '').split('/')[-1]
                 s = defs[r] if r else q['schema']
-                print(tag, 'BODY', m.upper(), p, r or 'inline', sorted(s.get('properties', {})))
+                print(tag, 'BODY', m.upper(), p, r or 'inline', {k: sorted(v.get('properties', {})) for k, v in sorted(s.get('properties', {}).items())}, 'required', s.get('required'))
         if m == 'get':
             r = o['responses']['200']
             print(tag, 'RESP', p, json.dumps(r['schema'], sort_keys=True), '|', r['description'])

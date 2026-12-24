@@ -13,8 +13,8 @@ jobs:
       matrix:
         include:
           - {leg: base, ref: a9c7e9cf3051e9083e138a6b29242f7f8cd824c5}
-          - {leg: BD1, ref: 219b3a78d6ab64422cf35c6525dd49e99ed28896}
-          - {leg: HB1, ref: c90c9820a49743f9f33f7d8fa32842d13d65a57d}
+          - {leg: BD1, ref: b1f4415c751a99df90f81dcd18ed7107109bec9c}
+          - {leg: HB1, ref: a2399b6b4c116d37634ced30e36fbc6a30dbc9f0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -48,9 +48,10 @@ jobs:
           gen fqn openapi_naming_strategy=fqn
           gen nullable proto3_optional_nullable=true
           gen allof use_allof_for_refs=true
-          for k in plain names fqn nullable allof; do python3 proof/show.py $k out/$k/proof.swagger.json > $k.txt; done
+          gen sem use_proto3_field_semantics=true
+          for k in plain names fqn nullable allof sem; do python3 proof/show.py $k out/$k/proof.swagger.json > $k.txt; done
           cat plain.txt
-          for k in names fqn nullable allof; do echo "== $k"; diff <(sed 's/^plain/x/' plain.txt) <(sed "s/^$k/x/" $k.txt) || true; done
+          for k in names fqn nullable allof sem; do echo "== $k"; diff <(sed 's/^plain/x/' plain.txt) <(sed "s/^$k/x/" $k.txt) || true; done
           mkdir -p ws/proof ws/opts && cp proof/proof.proto ws/proof/ && (cd src && cp --parents protoc-gen-openapiv2/options/*.proto ../ws/opts/) && mkdir ws/gapi && (cd googleapis && cp --parents google/api/annotations.proto google/api/http.proto google/api/field_behavior.proto google/api/httpbody.proto ../ws/gapi/)
           printf 'version: v2\nmodules:\n  - path: proof\n  - path: opts\n  - path: gapi\n' > ws/buf.yaml
           printf 'version: v2\nplugins:\n  - local: protoc-gen-openapiv2\n    out: out\n' > ws/buf.gen.yaml
