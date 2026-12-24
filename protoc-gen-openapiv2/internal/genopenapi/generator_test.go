@@ -3406,6 +3406,153 @@ func TestDeprecateFieldsAndMethods(t *testing.T) {
 	})
 }
 
+// TestGenerateBodyDefinitionsOfBindings checks that each binding with body "*"
+// gets a definition with the fields it can take: all but its own path
+// parameters and the other members of their oneofs. Bindings whose bodies are
+// the same share one definition.
+func TestGenerateBodyDefinitionsOfBindings(t *testing.T) {
+	t.Parallel()
+
+	const in = `
+	file_to_generate: "chat.proto"
+	proto_file: {
+		name: "chat.proto"
+		package: "example"
+		message_type: {
+			name: "SendRequest"
+			field: { name: "user" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING json_name: "user" }
+			field: { name: "room" number: 2 label: LABEL_OPTIONAL type: TYPE_STRING json_name: "room" }
+			field: { name: "text" number: 3 label: LABEL_OPTIONAL type: TYPE_STRING json_name: "text" }
+		}
+		message_type: {
+			name: "ForwardRequest"
+			field: { name: "user" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING json_name: "user" oneof_index: 0 }
+			field: { name: "room" number: 2 label: LABEL_OPTIONAL type: TYPE_STRING json_name: "room" oneof_index: 0 }
+			field: { name: "text" number: 3 label: LABEL_OPTIONAL type: TYPE_STRING json_name: "text" }
+			oneof_decl: { name: "to" }
+			options: {
+				[grpc.gateway.protoc_gen_openapiv2.options.openapiv2_schema]: {
+					json_schema: { required: "room" required: "text" }
+				}
+			}
+		}
+		message_type: {
+			name: "QuoteRequest"
+			field: { name: "message" number: 1 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".example.SendRequest" json_name: "message" }
+		}
+		service: {
+			name: "Chat"
+			method: {
+				name: "Send"
+				input_type: ".example.SendRequest"
+				output_type: ".example.SendRequest"
+				options: {
+					[google.api.http]: {
+						post: "/v1/users/{user}/messages"
+						body: "*"
+						additional_bindings: { post: "/v1/rooms/{room}/messages" body: "*" }
+						additional_bindings: { post: "/v2/users/{user}/messages" body: "*" }
+						additional_bindings: { post: "/v2/rooms/{room}/messages" body: "*" }
+						additional_bindings: { post: "/v1/users/{user}/rooms/{room}/messages" body: "*" }
+					}
+				}
+			}
+			method: {
+				name: "Forward"
+				input_type: ".example.ForwardRequest"
+				output_type: ".example.ForwardRequest"
+				options: {
+					[google.api.http]: {
+						post: "/v1/users/{user}/forwards"
+						body: "*"
+						additional_bindings: { post: "/v1/rooms/{room}/forwards" body: "*" }
+						additional_bindings: { post: "/v1/forwards" body: "*" }
+					}
+				}
+			}
+			method: {
+				name: "Quote"
+				input_type: ".example.QuoteRequest"
+				output_type: ".example.QuoteRequest"
+				options: {
+					[google.api.http]: {
+						post: "/v1/users/{message.user}/quotes"
+						body: "*"
+						additional_bindings: { post: "/v1/rooms/{message.room}/quotes" body: "*" }
+					}
+				}
+			}
+		}
+		options: {
+			go_package: "github.com/example/x"
+		}
+	}`
+
+	var req pluginpb.CodeGeneratorRequest
+	if err := prototext.Unmarshal([]byte(in), &req); err != nil {
+		t.Fatalf("failed to unmarshal input: %s", err)
+	}
+	resp := requireGenerate(t, &req, genopenapi.FormatJSON, false, false, false)
+
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Parameters []struct {
+				In     string
+				Schema struct {
+					Ref string `json:"$ref"`
+				}
+			}
+		}
+		Definitions map[string]struct {
+			Properties map[string]any
+			Required   []string
+		}
+	}
+	if err := json.Unmarshal([]byte(resp[0].GetContent()), &doc); err != nil {
+		t.Fatalf("failed to parse output: %s", err)
+	}
+
+	for _, tc := range []struct {
+		path       string
+		definition string
+		properties []string
+	}{
+		{"/v1/users/{user}/messages", "ChatSendBody", []string{"room", "text"}},
+		{"/v1/rooms/{room}/messages", "ChatSendBody2", []string{"text", "user"}},
+		{"/v2/users/{user}/messages", "ChatSendBody", []string{"room", "text"}},
+		{"/v2/rooms/{room}/messages", "ChatSendBody2", []string{"text", "user"}},
+		{"/v1/users/{user}/rooms/{room}/messages", "ChatSendBody3", []string{"text"}},
+		{"/v1/users/{user}/forwards", "ChatForwardBody", []string{"text"}},
+		{"/v1/rooms/{room}/forwards", "ChatForwardBody", []string{"text"}},
+		{"/v1/forwards", "exampleForwardRequest", []string{"room", "text", "user"}},
+		{"/v1/users/{message.user}/quotes", "ChatQuoteBody", []string{"message"}},
+		{"/v1/rooms/{message.room}/quotes", "ChatQuoteBody2", []string{"message"}},
+	} {
+		var definition string
+		for _, param := range doc.Paths[tc.path]["post"].Parameters {
+			if param.In == "body" {
+				definition = strings.TrimPrefix(param.Schema.Ref, "#/definitions/")
+			}
+		}
+		if definition != tc.definition {
+			t.Errorf("%s: body definition is %q, want %q", tc.path, definition, tc.definition)
+		}
+		var properties []string
+		for name := range doc.Definitions[definition].Properties {
+			properties = append(properties, name)
+		}
+		sort.Strings(properties)
+		if diff := cmp.Diff(tc.properties, properties); diff != "" {
+			t.Errorf("%s: body properties mismatch (-want +got):\n%s", tc.path, diff)
+		}
+		for _, name := range doc.Definitions[definition].Required {
+			if _, ok := doc.Definitions[definition].Properties[name]; !ok {
+				t.Errorf("%s: body requires %q, which is not one of its properties", tc.path, name)
+			}
+		}
+	}
+}
+
 func TestGenerateServerStreamingResultSchema(t *testing.T) {
 	t.Parallel()
 
