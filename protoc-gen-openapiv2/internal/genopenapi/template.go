@@ -836,7 +836,10 @@ func renderMessageAsDefinition(msg *descriptor.Message, reg *descriptor.Registry
 			continue
 		}
 
-		if shouldExcludeField(f.GetName(), pathParams) {
+		// The gateway refuses a body that sets another member of a oneof group of
+		// which a path parameter sets one.
+		if shouldExcludeField(f.GetName(), pathParams) || isPathSameOneOf(pathParams, f) {
+			schema.Required = getUniqueFields(schema.Required, []string{f.GetName(), f.GetJsonName()})
 			continue
 		}
 		subPathParams := subPathParams(f.GetName(), pathParams)
@@ -1828,6 +1831,15 @@ func renderServices(services []*descriptor.Service, paths *openapiPathsObject, r
 										panic(fmt.Errorf("failed to resolve method FQN: '%s'", meth.FQMN()))
 									}
 									defName := methFQN + "Body"
+									// Another binding of the method can have other path parameters, and so
+									// another body. Only bindings with the same body share a definition.
+									for n := 2; ; n++ {
+										def, ok := defs[defName]
+										if !ok || reflect.DeepEqual(def, messageSchema) {
+											break
+										}
+										defName = methFQN + "Body" + strconv.Itoa(n)
+									}
 									schema.Ref = fmt.Sprintf("#/definitions/%s", defName)
 									defs[defName] = messageSchema
 								} else {
