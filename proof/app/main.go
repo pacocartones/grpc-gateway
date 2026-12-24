@@ -24,6 +24,8 @@ func (chat) Mixed(_ context.Context, m *pb.Msg) (*pb.Msg, error)       { return 
 func (chat) Deep(_ context.Context, m *pb.Nested) (*pb.Nested, error)  { return m, nil }
 func (chat) Aim(_ context.Context, m *pb.Target) (*pb.Target, error)   { return m, nil }
 
+func (chat) AimDeep(_ context.Context, m *pb.Outer) (*pb.Outer, error) { return m, nil }
+
 func pdf() *httpbody.HttpBody {
 	return &httpbody.HttpBody{ContentType: "application/pdf", Data: []byte("%PDF-1.7")}
 }
@@ -69,6 +71,9 @@ func main() {
 		{"POST", "/deep/a/1", `{"ref":{"name":"n"},"other":{"id":"2"}}`},
 		{"POST", "/aim/users/u1", `{"text":"hi"}`},
 		{"POST", "/aim/users/u1", `{"room":"r1","text":"hi"}`},
+		{"POST", "/aimdeep/u1", `{"target":{"text":"hi"},"note":"n"}`},
+		{"POST", "/aimdeep/u1", `{"target":{"room":"r1","text":"hi"}}`},
+		{"POST", "/aimfield/u1", `{"room":"r1","text":"hi"}`},
 		{"GET", "/direct/1", ""}, {"GET", "/directstream/1", ""}, {"GET", "/whole/1", ""}, {"GET", "/file/1", ""},
 		{"GET", "/parts/1", ""}, {"GET", "/name/1", ""}, {"GET", "/titled/1", ""}, {"GET", "/required/1", ""}, {"GET", "/maybe/1", ""}, {"GET", "/pdf/1", ""},
 		{"GET", "/filestream/1", ""}, {"GET", "/namestream/1", ""}, {"GET", "/typestream/1", ""},

@@ -10,6 +10,7 @@ message Msg { string user = 1; string room = 2; string text = 3; }
 message Target { oneof to { string user = 1; string room = 2; } string text = 3; }
 message Ref { string id = 1; string name = 2; }
 message Nested { Ref ref = 1; Ref other = 2; string text = 3; }
+message Outer { Target target = 1; string note = 2; }
 message Id { string id = 1; }
 
 service Chat {
@@ -31,6 +32,8 @@ service Chat {
   rpc Mixed(Msg) returns (Msg) { option (google.api.http) = { post: "/mixed" body: "*" additional_bindings { post: "/mixed/{user}" body: "*" } additional_bindings { post: "/mixed/{user}/{room}" body: "*" } }; }
   rpc Deep(Nested) returns (Nested) { option (google.api.http) = { post: "/deep/a/{ref.id}" body: "*" additional_bindings { post: "/deep/b/{other.id}" body: "*" } }; }
   // oneof members in the path (OB1)
+  rpc AimOne(Target) returns (Target) { option (google.api.http) = { post: "/aimone/{user}" body: "*" }; }
+  rpc AimDeep(Outer) returns (Outer) { option (google.api.http) = { post: "/aimdeep/{target.user}" body: "*" additional_bindings { post: "/aimfield/{target.user}" body: "target" } }; }
   rpc Aim(Target) returns (Target) { option (google.api.http) = { post: "/aim/users/{user}" body: "*" additional_bindings { post: "/aim/rooms/{room}" body: "*" } }; }
 }
 
