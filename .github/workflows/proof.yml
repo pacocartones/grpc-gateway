@@ -1,0 +1,65 @@
+name: proof-e2e
+on:
+  push:
+    branches: [pc/caza140-e2e]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {leg: base, ref: a9c7e9cf3051e9083e138a6b29242f7f8cd824c5}
+          - {leg: BD1, ref: 4d24d629313e062fb38ee8eda4cbabca3c0d6bc6}
+          - {leg: HB1, ref: c90c9820a49743f9f33f7d8fa32842d13d65a57d}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, ref: "${{ matrix.ref }}", path: src}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: googleapis/googleapis
+          path: googleapis
+          sparse-checkout: google/api
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version: stable}
+      - name: tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq protobuf-compiler
+          mkdir -p bin && cd src && git rev-parse HEAD
+          export GOBIN=$PWD/../bin
+          go install ./protoc-gen-openapiv2 ./protoc-gen-grpc-gateway
+          echo "gofmt: [$(gofmt -l protoc-gen-openapiv2)]"
+          (cd /tmp && GOBIN=$GOBIN go install github.com/bufbuild/buf/cmd/buf@v1.45.0) &
+          (cd /tmp && GOBIN=$GOBIN go install github.com/go-swagger/go-swagger/cmd/swagger@v0.33.2) &
+          (cd /tmp && GOBIN=$GOBIN go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 && GOBIN=$GOBIN go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.0) &
+          wait; ls $GOBIN
+      - name: specs
+        run: |
+          export PATH=$PWD/bin:$PATH
+          gen() { mkdir -p out/$1; protoc -I proof -I src -I googleapis --experimental_allow_proto3_optional --openapiv2_out=out/$1 --openapiv2_opt=$2 proof.proto; }
+          gen plain logtostderr=true
+          gen names json_names_for_fields=false
+          gen fqn openapi_naming_strategy=fqn
+          gen nullable proto3_optional_nullable=true
+          gen allof use_allof_for_refs=true
+          for k in plain names fqn nullable allof; do python3 proof/show.py $k out/$k/proof.swagger.json > $k.txt; done
+          cat plain.txt
+          for k in names fqn nullable allof; do echo "== $k"; diff <(sed 's/^plain/x/' plain.txt) <(sed "s/^$k/x/" $k.txt) || true; done
+          mkdir -p ws/proof ws/opts && cp proof/proof.proto ws/proof/ && (cd src && cp --parents protoc-gen-openapiv2/options/*.proto ../ws/opts/) && mkdir ws/gapi && (cd googleapis && cp --parents google/api/annotations.proto google/api/http.proto google/api/field_behavior.proto google/api/httpbody.proto ../ws/gapi/)
+          printf 'version: v2\nmodules:\n  - path: proof\n  - path: opts\n  - path: gapi\n' > ws/buf.yaml
+          printf 'version: v2\nplugins:\n  - local: protoc-gen-openapiv2\n    out: out\n' > ws/buf.gen.yaml
+          (cd ws && buf generate --path proof) && cmp ws/out/proof.swagger.json out/plain/proof.swagger.json && echo "buf output equals protoc output"
+          swagger validate out/plain/proof.swagger.json || true
+      - name: live gateway
+        run: |
+          export PATH=$PWD/bin:$PATH
+          mkdir -p src/examples/internal/proof/proofpb
+          protoc -I proof -I src -I googleapis --experimental_allow_proto3_optional --go_out=src/examples/internal/proof/proofpb --go_opt=paths=source_relative --go-grpc_out=src/examples/internal/proof/proofpb --go-grpc_opt=paths=source_relative --grpc-gateway_out=src/examples/internal/proof/proofpb --grpc-gateway_opt=paths=source_relative proof.proto
+          cp -r proof/app src/examples/internal/proof/app
+          cd src/examples && go run ./internal/proof/app

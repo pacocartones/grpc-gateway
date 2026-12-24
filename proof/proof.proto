@@ -1,0 +1,69 @@
+syntax = "proto3";
+package proof;
+option go_package = "github.com/grpc-ecosystem/grpc-gateway/v2/examples/internal/proof/proofpb;proofpb";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/api/httpbody.proto";
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+message Msg { string user = 1; string room = 2; string text = 3; }
+message Target { oneof to { string user = 1; string room = 2; } string text = 3; }
+message Ref { string id = 1; string name = 2; }
+message Nested { Ref ref = 1; Ref other = 2; string text = 3; }
+message Id { string id = 1; }
+
+service Chat {
+  // everyday: one binding
+  rpc One(Msg) returns (Msg) { option (google.api.http) = { post: "/one/{user}" body: "*" }; }
+  // everyday: no path parameter in any binding
+  rpc NoPath(Msg) returns (Msg) { option (google.api.http) = { post: "/nopath" body: "*" additional_bindings { put: "/nopath" body: "*" } }; }
+  // everyday: two versions, or PUT and PATCH, of the same path
+  rpc Versions(Msg) returns (Msg) { option (google.api.http) = { post: "/v1/versions/{user}" body: "*" additional_bindings { post: "/v2/versions/{user}" body: "*" } }; }
+  rpc PutPatch(Msg) returns (Msg) { option (google.api.http) = { put: "/putpatch/{user}" body: "*" additional_bindings { patch: "/putpatch/{user}" body: "*" } }; }
+  // everyday: a body field
+  rpc Field(Nested) returns (Nested) { option (google.api.http) = { post: "/field/{ref.id}" body: "other" additional_bindings { post: "/field2/{text}" body: "other" } }; }
+  // the bug
+  rpc Send(Msg) returns (Msg) { option (google.api.http) = {
+    post: "/v1/users/{user}/messages" body: "*"
+    additional_bindings { post: "/v1/rooms/{room}/messages" body: "*" }
+    additional_bindings { post: "/v2/users/{user}/messages" body: "*" }
+    additional_bindings { post: "/v1/users/{user}/rooms/{room}/messages" body: "*" } }; }
+  rpc Mixed(Msg) returns (Msg) { option (google.api.http) = { post: "/mixed" body: "*" additional_bindings { post: "/mixed/{user}" body: "*" } additional_bindings { post: "/mixed/{user}/{room}" body: "*" } }; }
+  rpc Deep(Nested) returns (Nested) { option (google.api.http) = { post: "/deep/a/{ref.id}" body: "*" additional_bindings { post: "/deep/b/{other.id}" body: "*" } }; }
+  // oneof members in the path (OB1)
+  rpc Aim(Target) returns (Target) { option (google.api.http) = { post: "/aim/users/{user}" body: "*" additional_bindings { post: "/aim/rooms/{room}" body: "*" } }; }
+}
+
+message Report {
+  google.api.HttpBody file = 1;
+  repeated google.api.HttpBody parts = 2;
+  string name = 3;
+  // The scanned page.
+  google.api.HttpBody commented = 4;
+  google.api.HttpBody titled = 5 [(grpc.gateway.protoc_gen_openapiv2.options.openapiv2_field) = { title: "Invoice" description: "The invoice PDF." }];
+  google.api.HttpBody required = 6 [(google.api.field_behavior) = REQUIRED];
+  optional google.api.HttpBody maybe = 7;
+  oneof kind { google.api.HttpBody pdf = 8; string link = 9; }
+  google.api.HttpBody typed = 10 [(grpc.gateway.protoc_gen_openapiv2.options.openapiv2_field) = { type: STRING format: "binary" }];
+}
+service Files {
+  rpc Direct(Id) returns (google.api.HttpBody) { option (google.api.http) = { get: "/direct/{id}" }; }
+  rpc DirectStream(Id) returns (stream google.api.HttpBody) { option (google.api.http) = { get: "/directstream/{id}" }; }
+  rpc Whole(Id) returns (Report) { option (google.api.http) = {
+    get: "/whole/{id}"
+    additional_bindings { get: "/file/{id}" response_body: "file" }
+    additional_bindings { get: "/parts/{id}" response_body: "parts" }
+    additional_bindings { get: "/name/{id}" response_body: "name" }
+    additional_bindings { get: "/commented/{id}" response_body: "commented" }
+    additional_bindings { get: "/titled/{id}" response_body: "titled" }
+    additional_bindings { get: "/required/{id}" response_body: "required" }
+    additional_bindings { get: "/maybe/{id}" response_body: "maybe" }
+    additional_bindings { get: "/pdf/{id}" response_body: "pdf" }
+    additional_bindings { get: "/typed/{id}" response_body: "typed" } }; }
+  rpc FileStream(Id) returns (stream Report) { option (google.api.http) = { get: "/filestream/{id}" response_body: "file" additional_bindings { get: "/titledstream/{id}" response_body: "titled" } additional_bindings { get: "/namestream/{id}" response_body: "name" } }; }
+  rpc TypeStream(Id) returns (stream google.api.HttpBody) { option (google.api.http) = { get: "/typestream/{id}" response_body: "content_type" }; }
+  rpc Overridden(Id) returns (Report) {
+    option (google.api.http) = { get: "/overridden/{id}" response_body: "file" };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = { responses: { key: "200" value: { description: "ok" schema: { json_schema: { type: STRING format: "byte" } } } } };
+  }
+}
