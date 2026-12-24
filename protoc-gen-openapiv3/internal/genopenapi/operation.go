@@ -386,7 +386,8 @@ func (c *queryCycleChecker) leave(fqmn string) {
 // buildRequestBody constructs the requestBody for a binding. There are two
 // shapes:
 //
-//   - body="*": the body is the entire request message minus path parameters.
+//   - body="*": the body is the entire request message minus path parameters
+//     and the other members of their oneofs.
 //     We synthesize an inline object schema rather than referencing the
 //     request component, because the component still includes the path
 //     fields. A well-known type has its own JSON form instead of an object
@@ -1010,7 +1011,8 @@ func isPathParam(field *descriptor.Field, params []descriptor.Parameter) bool {
 
 // isPathSameOneof reports whether another member of field's oneof is bound to
 // one of the path parameters. Only one member of a oneof can be set, so the
-// runtime rejects the others as query parameters.
+// runtime rejects the others as query parameters. In a body="*" it rejects them
+// too or, with use_opaque_api, overwrites them.
 func isPathSameOneof(field *descriptor.Field, params []descriptor.Parameter) bool {
 	for _, p := range params {
 		if len(p.FieldPath) > 0 && sameOneof(field, p.FieldPath[0].Target) {
@@ -1051,8 +1053,11 @@ func subPathParams(fieldName string, params []descriptor.Parameter) []descriptor
 	return inner
 }
 
+// fieldConsumedByPathParams reports whether the path parameters leave nothing of
+// field to set in a body="*": it is a path parameter, another member of its
+// oneof is one, or this holds for each field of its message.
 func (b *schemaBuilder) fieldConsumedByPathParams(field *descriptor.Field, params []descriptor.Parameter) bool {
-	if isPathParam(field, params) {
+	if isPathParam(field, params) || isPathSameOneof(field, params) {
 		return true
 	}
 	if field.GetType() != descriptorpb.FieldDescriptorProto_TYPE_MESSAGE ||
