@@ -266,7 +266,9 @@ service BookService {
   `tags.values`) like other messages, since the runtime can't read either
   from a single query value.
 - `body="*"` synthesises an inline object schema that includes every request
-  field **except** path parameters.
+  field **except** path parameters and the other members of their `oneof`s,
+  since only one member can be set. A nested message that still has a field
+  to set is kept whole.
 - `body="field"` uses that single field's type as the request body.
 - A map field becomes a single `name[keyType]` query parameter (for example
   `labels[string]`, sent as `?labels[foo]=bar`) whose schema is the value
