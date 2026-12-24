@@ -26,6 +26,8 @@ func (chat) Aim(_ context.Context, m *pb.Target) (*pb.Target, error)   { return 
 
 func (chat) AimDeep(_ context.Context, m *pb.Outer) (*pb.Outer, error) { return m, nil }
 
+func (chat) Two(_ context.Context, m *pb.Msg) (*pb.Msg, error) { return m, nil }
+
 func pdf() *httpbody.HttpBody {
 	return &httpbody.HttpBody{ContentType: "application/pdf", Data: []byte("%PDF-1.7")}
 }
@@ -65,6 +67,7 @@ func main() {
 	s := httptest.NewServer(mux)
 	for _, c := range [][3]string{
 		{"POST", "/v1/users/u1/messages", `{"room":"r1","text":"hi"}`},
+		{"POST", "/two/users/u1/messages", `{"room":"r1","text":"hi"}`},
 		{"POST", "/v1/rooms/r1/messages", `{"user":"u1","text":"hi"}`},
 		{"POST", "/v1/users/u1/rooms/r1/messages", `{"text":"hi"}`},
 		{"POST", "/mixed/u1", `{"room":"r1","text":"hi"}`},

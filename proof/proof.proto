@@ -29,6 +29,8 @@ service Chat {
     additional_bindings { post: "/v1/rooms/{room}/messages" body: "*" }
     additional_bindings { post: "/v2/users/{user}/messages" body: "*" }
     additional_bindings { post: "/v1/users/{user}/rooms/{room}/messages" body: "*" } }; }
+  // the example of the PR text
+  rpc Two(Msg) returns (Msg) { option (google.api.http) = { post: "/two/users/{user}/messages" body: "*" additional_bindings { post: "/two/rooms/{room}/messages" body: "*" } }; }
   rpc Mixed(Msg) returns (Msg) { option (google.api.http) = { post: "/mixed" body: "*" additional_bindings { post: "/mixed/{user}" body: "*" } additional_bindings { post: "/mixed/{user}/{room}" body: "*" } }; }
   rpc Deep(Nested) returns (Nested) { option (google.api.http) = { post: "/deep/a/{ref.id}" body: "*" additional_bindings { post: "/deep/b/{other.id}" body: "*" } }; }
   // oneof members in the path (OB1)
