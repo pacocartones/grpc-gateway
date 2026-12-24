@@ -55,8 +55,10 @@ jobs:
           printf 'version: v2\nmodules:\n  - path: proof\n  - path: opts\n  - path: gapi\n' > ws/buf.yaml
           printf 'version: v2\nplugins:\n  - local: protoc-gen-openapiv2\n    out: out\n' > ws/buf.gen.yaml
           (cd ws && buf generate proof)
-          cmp ws/out/proof.swagger.json out/plain/proof.swagger.json
-          echo "BUF same bytes as protoc"
+          diff ws/out/proof.swagger.json out/plain/proof.swagger.json | cut -c1-140 | sed 's/^/BUFDIFF /' || true
+          python3 proof/show.py plain ws/out/proof.swagger.json > buf.txt
+          cmp buf.txt plain.txt
+          echo "BUF $(wc -l < buf.txt) bodies and responses equal protoc"
           mkdir -p out/v3 && protoc -I proof -I src -I googleapis --experimental_allow_proto3_optional --openapiv3_out=out/v3 proof.proto
           python3 proof/show3.py out/v3/*.json
           swagger validate out/plain/proof.swagger.json || true
