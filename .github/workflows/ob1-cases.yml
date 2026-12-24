@@ -1,0 +1,44 @@
+name: ob1-cases
+on:
+  push:
+    branches: [pc/grpcgw-OB1-cases]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {leg: base, ref: a9c7e9cf3051e9083e138a6b29242f7f8cd824c5}
+          - {leg: fix, ref: 291495d951e1891259ddf19fb33d4de871ee4d4b}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, ref: "${{ matrix.ref }}", path: src}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, repository: googleapis/googleapis, path: googleapis, sparse-checkout: google/api}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version: stable}
+      - name: tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq protobuf-compiler
+          mkdir -p bin && export GOBIN=$PWD/bin
+          (cd src && git rev-parse HEAD && go install ./protoc-gen-openapiv3 ./protoc-gen-grpc-gateway && echo "gofmt: [$(gofmt -l protoc-gen-openapiv3)]")
+          (cd /tmp && go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.0)
+          pip install -q openapi-spec-validator
+      - name: specs
+        run: |
+          export PATH=$PWD/bin:$PATH
+          mkdir out && protoc -I cases -I googleapis --experimental_allow_proto3_optional --openapiv3_out=out cases.proto
+          python3 cases/show.py out/*.json
+          python3 -m openapi_spec_validator out/*.json 2>&1 | tail -3 | sed 's/^/VALIDATE /'
+      - name: live gateway
+        run: |
+          export PATH=$PWD/bin:$PATH
+          P=src/examples/internal/cases; mkdir -p $P/casespb
+          protoc -I cases -I googleapis --experimental_allow_proto3_optional --go_out=$P/casespb --go_opt=paths=source_relative --go-grpc_out=$P/casespb --go-grpc_opt=paths=source_relative --grpc-gateway_out=$P/casespb --grpc-gateway_opt=paths=source_relative cases.proto
+          cp -r cases/app $P/app && cd src/examples && go run ./internal/cases/app

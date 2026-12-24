@@ -1,0 +1,30 @@
+syntax = "proto3";
+package cases;
+option go_package = "github.com/grpc-ecosystem/grpc-gateway/v2/examples/internal/cases/casespb;casespb";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+message Msg { string user = 1; string room = 2; string text = 3; }
+message Opt { optional string user = 1; optional string room = 2; string text = 3; }
+message Target { oneof to { string user = 1; string room = 2; } string text = 3; }
+message Two { oneof to { string user = 1; string room = 2; } oneof how { string mail = 3; string sms = 4; } string text = 5; }
+message Need { oneof to { string user = 1; string room = 2 [(google.api.field_behavior) = REQUIRED]; } string text = 3; }
+message Slot { oneof to { string user = 1; string room = 2; } }
+message Outer { Slot slot = 1; string note = 2; }
+message Deep { Target target = 1; string note = 2; }
+message Box { string id = 1; string color = 2; }
+message Kind { oneof kind { Box box = 1; string link = 2; } string note = 3; }
+
+service Chat {
+  rpc Plain(Msg) returns (Msg) { option (google.api.http) = { post: "/plain/{user}" body: "*" }; }
+  rpc NoPath(Target) returns (Target) { option (google.api.http) = { post: "/nopath" body: "*" }; }
+  rpc Other(Target) returns (Target) { option (google.api.http) = { post: "/other/{text}" body: "*" }; }
+  rpc Optional(Opt) returns (Opt) { option (google.api.http) = { post: "/optional/{user}" body: "*" }; }
+  rpc Aim(Target) returns (Target) { option (google.api.http) = { post: "/aim/users/{user}" body: "*" additional_bindings { post: "/aim/rooms/{room}" body: "*" } }; }
+  rpc TwoGroups(Two) returns (Two) { option (google.api.http) = { post: "/two/{user}" body: "*" }; }
+  rpc Required(Need) returns (Need) { option (google.api.http) = { post: "/required/{user}" body: "*" }; }
+  rpc OnlyOneof(Slot) returns (Slot) { option (google.api.http) = { post: "/only/{user}" body: "*" }; }
+  rpc NestedOnly(Outer) returns (Outer) { option (google.api.http) = { post: "/nestedonly/{slot.user}" body: "*" }; }
+  rpc NestedMore(Deep) returns (Deep) { option (google.api.http) = { post: "/nestedmore/{target.user}" body: "*" additional_bindings { post: "/nestedfield/{target.user}" body: "target" } }; }
+  rpc Member(Kind) returns (Kind) { option (google.api.http) = { post: "/member/{box.id}" body: "*" }; }
+}
