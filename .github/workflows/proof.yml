@@ -1,7 +1,7 @@
 name: proof-e2e
 on:
   push:
-    branches: [pc/caza140-e2e]
+    branches: [pc/r95-e2e]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,8 @@ jobs:
       matrix:
         include:
           - {leg: base, ref: a9c7e9cf3051e9083e138a6b29242f7f8cd824c5}
-          - {leg: BD1, ref: b1f4415c751a99df90f81dcd18ed7107109bec9c}
+          - {leg: BD1old, ref: b1f4415c751a99df90f81dcd18ed7107109bec9c}
+          - {leg: BD1new, ref: 89870b070f9a372705f2f16b22f2d573ed0d624e}
           - {leg: HB1, ref: a2399b6b4c116d37634ced30e36fbc6a30dbc9f0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,6 +64,21 @@ jobs:
           mkdir -p out/v3 && protoc -I proof -I src -I googleapis --experimental_allow_proto3_optional --openapiv3_out=out/v3 proof.proto
           python3 proof/show3.py out/v3/*.json
           swagger validate out/plain/proof.swagger.json || true
+      - name: more cases and a client
+        shell: bash
+        run: |
+          set +e
+          export PATH=$PWD/bin:$PATH
+          for k in legacy simple package fqn; do
+            mkdir -p out/more-$k; protoc -I proof -I src -I googleapis --experimental_allow_proto3_optional --openapiv2_out=out/more-$k --openapiv2_opt=openapi_naming_strategy=$k more.proto 2> err-$k.txt
+            python3 proof/show.py more-$k out/more-$k/more.swagger.json
+            sed "s/^/STDERR more-$k /" err-$k.txt
+            swagger validate out/more-$k/more.swagger.json 2>&1 | sed "s/^/VALIDATE more-$k /"
+          done
+          mkdir cl; (cd cl && go mod init cl && swagger generate client -q -f ../out/plain/proof.swagger.json) 2>&1 | tail -5
+          for f in cl/models/*body*.go; do echo "CLIENT model $(grep -hE '^type ' $f) $(grep -hoE '^[[:space:]]+[A-Z][A-Za-z]+ [^ ]+ .json' $f | tr -s '[:space:]' ' ')"; done
+          grep -HnE '^[[:space:]]+(Body|Payload) ' cl/client/*/*.go | tr -s '[:space:]' ' ' | sed 's/^/CLIENT /'
+          exit 0
       - name: live gateway
         run: |
           export PATH=$PWD/bin:$PATH

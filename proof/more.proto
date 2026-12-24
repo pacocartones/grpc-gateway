@@ -1,0 +1,20 @@
+syntax = "proto3";
+package more;
+option go_package = "example.com/more;more";
+import "google/api/annotations.proto";
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+message Msg { string user = 1; string room = 2; string text = 3; }
+message SendBody2 { string other = 1; }
+message NeedRoom { option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_schema) = { json_schema: { required: ["room"] } }; oneof to { string user = 1; string room = 2; } string text = 3; }
+message NeedJson { option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_schema) = { json_schema: { required: ["userId", "text"] } }; string user_id = 1; string room_id = 2; string text = 3; }
+message NeedJsonOneof { option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_schema) = { json_schema: { required: ["userId", "text"] } }; oneof to { string user_id = 1; string room_id = 2; } string text = 3; }
+
+service Chat {
+  rpc Send(Msg) returns (Msg) { option (google.api.http) = { post: "/users/{user}/messages" body: "*" additional_bindings { post: "/rooms/{room}/messages" body: "*" } }; }
+  rpc Other(SendBody2) returns (SendBody2) { option (google.api.http) = { post: "/other" body: "*" }; }
+  rpc Room(NeedRoom) returns (Msg) { option (google.api.http) = { post: "/room/users/{user}" body: "*" additional_bindings { post: "/room/rooms/{room}" body: "*" } }; }
+  rpc JsonOne(NeedJson) returns (Msg) { option (google.api.http) = { post: "/jsonone/{user_id}" body: "*" }; }
+  rpc Json(NeedJson) returns (Msg) { option (google.api.http) = { post: "/json/users/{user_id}" body: "*" additional_bindings { post: "/json/rooms/{room_id}" body: "*" } }; }
+  rpc JsonOneof(NeedJsonOneof) returns (Msg) { option (google.api.http) = { post: "/jsononeof/users/{user_id}" body: "*" additional_bindings { post: "/jsononeof/rooms/{room_id}" body: "*" } }; }
+}
