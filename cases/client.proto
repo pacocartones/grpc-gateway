@@ -1,0 +1,21 @@
+syntax = "proto3";
+package cl;
+option go_package = "github.com/grpc-ecosystem/grpc-gateway/v2/examples/internal/cases/clpb;clpb";
+import "google/api/annotations.proto";
+
+message Ack { string id = 1; }
+message Photo { string url = 1; }
+message Box { string color = 1; }
+message Slot { oneof to { string user = 1; string room = 2; } }
+message SendRequest { oneof to { string user = 1; Photo photo = 2; } string text = 3; }
+message PutRequest { oneof to { string user = 1; Box box = 2; } string text = 3; }
+message NestRequest { Slot slot = 1; string note = 2; }
+
+service Talk {
+  // Photo is used by nothing else.
+  rpc Send(SendRequest) returns (Ack) { option (google.api.http) = { post: "/send/{user}" body: "*" }; }
+  // Box is also a response.
+  rpc Put(PutRequest) returns (Box) { option (google.api.http) = { post: "/put/{user}" body: "*" }; }
+  // Slot is used by nothing else and has nothing but the oneof.
+  rpc Nest(NestRequest) returns (Ack) { option (google.api.http) = { post: "/nest/{slot.user}" body: "*" }; }
+}

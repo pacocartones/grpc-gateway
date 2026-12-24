@@ -1,0 +1,12 @@
+syntax = "proto3";
+package op;
+option go_package = "github.com/grpc-ecosystem/grpc-gateway/v2/examples/internal/cases/oppb;oppb";
+import "google/api/annotations.proto";
+
+message Target { oneof to { string user = 1; string room = 2; } string text = 3; }
+message Deep { Target target = 1; string note = 2; }
+
+service Op {
+  rpc Aim(Target) returns (Target) { option (google.api.http) = { post: "/aim/{user}" body: "*" additional_bindings { get: "/aim/{user}" } }; }
+  rpc Nested(Deep) returns (Deep) { option (google.api.http) = { post: "/nested/{target.user}" body: "*" }; }
+}

@@ -44,7 +44,7 @@ func main() {
 	s := httptest.NewServer(mux)
 	for _, c := range [][2]string{
 		{"/plain/u", `{"room":"r"}`}, {"/optional/u", `{"room":"r"}`},
-		{"/aim/users/u", `{"text":"t"}`}, {"/aim/users/u", `{"room":"r"}`}, {"/aim/users/u", `{"user":"x"}`}, {"/aim/rooms/r", `{"user":"u"}`},
+		{"/aim/users/u", `{"text":"t"}`}, {"/aim/users/u", `{"room":"r"}`}, {"/aim/users/u", `{"user":"x"}`}, {"/aim/rooms/r", `{"user":"u"}`}, {"/aim/users/u", `{"room":null}`}, {"/aim/users/u", `{"room":""}`}, {"/nestedonly/u", `{"slot":{}}`},
 		{"/two/u", `{"mail":"m"}`}, {"/two/u", `{"room":"r"}`},
 		{"/required/u", `{"text":"t"}`}, {"/required/u", `{"room":"r"}`},
 		{"/only/u", `{}`}, {"/only/u", `{"room":"r"}`},

@@ -1,7 +1,7 @@
 name: ob1-cases
 on:
   push:
-    branches: [pc/grpcgw-OB1-cases]
+    branches: [pc/r99-OB1-client]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq protobuf-compiler
           mkdir -p bin && export GOBIN=$PWD/bin
           (cd src && git rev-parse HEAD && go install ./protoc-gen-openapiv3 ./protoc-gen-grpc-gateway && echo "gofmt: [$(gofmt -l protoc-gen-openapiv3)]")
-          (cd /tmp && go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.0)
+          (cd /tmp && go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.0 && go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0)
           pip install -q openapi-spec-validator
       - name: specs
         run: |
@@ -42,3 +42,20 @@ jobs:
           P=src/examples/internal/cases; mkdir -p $P/casespb
           protoc -I cases -I googleapis --experimental_allow_proto3_optional --go_out=$P/casespb --go_opt=paths=source_relative --go-grpc_out=$P/casespb --go-grpc_opt=paths=source_relative --grpc-gateway_out=$P/casespb --grpc-gateway_opt=paths=source_relative cases.proto
           cp -r cases/app $P/app && cd src/examples && go run ./internal/cases/app
+      - name: generated client
+        if: always()
+        run: |
+          export PATH=$PWD/bin:$PATH
+          mkdir out2 && protoc -I cases -I googleapis --openapiv3_out=out2 client.proto
+          python3 cases/show.py out2/*.json
+          C=src/examples/internal/cases/client; mkdir -p $C
+          oapi-codegen -package client -generate types,client -o $C/client.go out2/client.openapi.json
+          sed -n '/^type .* struct {/,/^}/p' $C/client.go | sed 's/^/TYPE /'
+          cd src/examples && go vet ./internal/cases/client && echo "CLIENT compiles"
+      - name: opaque gateway
+        if: always()
+        run: |
+          export PATH=$PWD/bin:$PATH
+          P=src/examples/internal/cases; mkdir -p $P/oppb $P/opaque
+          protoc -I cases -I googleapis --go_out=$P/oppb --go_opt=paths=source_relative,default_api_level=API_OPAQUE --go-grpc_out=$P/oppb --go-grpc_opt=paths=source_relative --grpc-gateway_out=$P/oppb --grpc-gateway_opt=paths=source_relative,use_opaque_api=true opaque.proto
+          cp cases/opaque_main.go.txt $P/opaque/main.go && cd src/examples && go run ./internal/cases/opaque

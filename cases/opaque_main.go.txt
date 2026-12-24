@@ -1,0 +1,49 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+
+	pb "github.com/grpc-ecosystem/grpc-gateway/v2/examples/internal/cases/oppb"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+)
+
+type op struct{ pb.UnimplementedOpServer }
+
+func (op) Aim(_ context.Context, m *pb.Target) (*pb.Target, error) { return m, nil }
+func (op) Nested(_ context.Context, m *pb.Deep) (*pb.Deep, error)  { return m, nil }
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func main() {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	must(err)
+	g := grpc.NewServer()
+	pb.RegisterOpServer(g, op{})
+	go g.Serve(l)
+	mux := runtime.NewServeMux()
+	must(pb.RegisterOpHandlerFromEndpoint(context.Background(), mux, l.Addr().String(), []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}))
+	s := httptest.NewServer(mux)
+	for _, c := range [][3]string{
+		{"POST", "/aim/u", `{"text":"t"}`}, {"POST", "/aim/u", `{"room":"r"}`}, {"GET", "/aim/u?room=r", ""},
+		{"POST", "/nested/u", `{"target":{"text":"t"}}`}, {"POST", "/nested/u", `{"target":{"room":"r"}}`},
+	} {
+		req, err := http.NewRequest(c[0], s.URL+c[1], strings.NewReader(c[2]))
+		must(err)
+		res, err := http.DefaultClient.Do(req)
+		must(err)
+		b, _ := io.ReadAll(res.Body)
+		fmt.Printf("OPAQUE %s %s %s -> %d %s\n", c[0], c[1], c[2], res.StatusCode, strings.ReplaceAll(string(b), " ", ""))
+	}
+}
