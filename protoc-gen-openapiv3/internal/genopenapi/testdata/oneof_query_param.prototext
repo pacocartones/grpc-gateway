@@ -139,6 +139,44 @@ proto_file: {
     }
     oneof_decl: { name: "change" }
   }
+  message_type: {
+    name: "BookRef"
+    field: {
+      name: "id"
+      number: 1
+      label: LABEL_OPTIONAL
+      type: TYPE_STRING
+      oneof_index: 0
+      json_name: "id"
+    }
+    field: {
+      name: "isbn"
+      number: 2
+      label: LABEL_OPTIONAL
+      type: TYPE_STRING
+      oneof_index: 0
+      json_name: "isbn"
+    }
+    oneof_decl: { name: "ref" }
+  }
+  message_type: {
+    name: "MoveBookRequest"
+    field: {
+      name: "book"
+      number: 1
+      label: LABEL_OPTIONAL
+      type: TYPE_MESSAGE
+      type_name: ".oneofquery.v1.BookRef"
+      json_name: "book"
+    }
+    field: {
+      name: "shelf"
+      number: 2
+      label: LABEL_OPTIONAL
+      type: TYPE_STRING
+      json_name: "shelf"
+    }
+  }
   service: {
     name: "BookService"
     method: {
@@ -148,6 +186,7 @@ proto_file: {
       options: {
         [google.api.http]: {
           get: "/v1/books/{id}"
+          additional_bindings: { post: "/v1/books/{id}" body: "*" }
         }
       }
     }
@@ -158,6 +197,18 @@ proto_file: {
       options: {
         [google.api.http]: {
           get: "/v1/books/{key.id}:find"
+          additional_bindings: { post: "/v1/books/{key.id}:find" body: "*" }
+        }
+      }
+    }
+    method: {
+      name: "MoveBook"
+      input_type: ".oneofquery.v1.MoveBookRequest"
+      output_type: ".oneofquery.v1.Book"
+      options: {
+        [google.api.http]: {
+          post: "/v1/books/{book.id}:move"
+          body: "*"
         }
       }
     }

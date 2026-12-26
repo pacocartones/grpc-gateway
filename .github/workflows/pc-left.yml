@@ -1,0 +1,22 @@
+name: pc-left
+on:
+  push:
+    branches: ["pc/p1-gw-left"]
+permissions:
+  contents: read
+jobs:
+  left:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pkg: ./protoc-gen-openapiv2/internal/genopenapi, run: TestGenerateBodyDefinitionsOfBindings}
+          - {pkg: ./protoc-gen-openapiv3/internal/genopenapi, run: TestGenerate_OneofQueryParams}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - run: go test -count=1 -v -run '^${{ matrix.run }}$' ${{ matrix.pkg }}

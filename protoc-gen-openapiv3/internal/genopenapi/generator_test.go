@@ -1577,6 +1577,7 @@ func TestGenerate_MapQueryParams(t *testing.T) {
 // TestGenerate_OneofQueryParams checks that the other members of a oneof are
 // not emitted as query parameters when one member is bound to the path or to
 // the body: the runtime rejects them with "field already set for oneof".
+// With body "*", they are not emitted as body properties either.
 // Members of unrelated oneofs are still emitted.
 func TestGenerate_OneofQueryParams(t *testing.T) {
 	t.Parallel()
@@ -1605,6 +1606,21 @@ func TestGenerate_OneofQueryParams(t *testing.T) {
 			want:   []string{"path:key.id", "query:key.shelf", "query:locale"},
 		},
 		{
+			path:   "/v1/books/{id}",
+			method: "post",
+			want:   []string{"path:id", "body:locale", "body:mode", "body:view"},
+		},
+		{
+			path:   "/v1/books/{key.id}:find",
+			method: "post",
+			want:   []string{"path:key.id", "body:key", "body:locale"},
+		},
+		{
+			path:   "/v1/books/{book.id}:move",
+			method: "post",
+			want:   []string{"path:book.id", "body:shelf"},
+		},
+		{
 			path:   "/v1/books:update",
 			method: "post",
 			want:   []string{"query:requestId"},
@@ -1620,6 +1636,13 @@ func TestGenerate_OneofQueryParams(t *testing.T) {
 		for _, p := range params {
 			m, _ := p.(map[string]any)
 			gotParams = append(gotParams, m["in"].(string)+":"+m["name"].(string))
+		}
+		if tc.method == "post" {
+			body := op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
+			properties, _ := body["properties"].(map[string]any)
+			for _, name := range slices.Sorted(maps.Keys(properties)) {
+				gotParams = append(gotParams, "body:"+name)
+			}
 		}
 		if diff := cmp.Diff(tc.want, gotParams); diff != "" {
 			t.Errorf("%s %s parameters mismatch (-want +got):\n%s", tc.method, tc.path, diff)
